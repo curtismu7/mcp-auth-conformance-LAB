@@ -18,10 +18,10 @@ import DiagramTab from "./tabs/DiagramTab.jsx";
 import RawTab from "./tabs/RawTab.jsx";
 
 export const TABS = [["scorecard", "Scorecard"], ["stories", "Stories"], ["probe", "Probe"], ["clients", "Clients"], ["diagram", "Diagram"], ["raw", "Raw"]];
-// The Real-or-mock modal's lines (shared/mode-modal). Live is this lab's word for Real, and only the Probe tab goes live; it reads MOCK until the server says Live.
+// The Real-or-mock modal's lines (shared/mode-modal). Live is this lab's word for Real, and only the Probe tab goes live; the modal waits until the server has said which mode it is in.
 const MODE_LINES = {
   mock: "Simulated (Mock mode). Targets are in-process mock MCP servers: no tenant, no real authorization server, no outbound network.",
-  real: "Live mode. Only the Probe tab goes live, sending read-only discovery requests to the one URL you type; the other tabs still use simulated in-process mock servers.",
+  real: "Live mode. Only the Probe tab goes live: it sends read-only discovery requests, with no credentials, to the one URL you type (loopback only unless the host enabled external probing). The other tabs still use simulated in-process mock servers.",
 };
 const LIVE_NOTE = "Live mode applies to the Probe tab. This tab still uses simulated in-process mock servers.";
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -38,6 +38,7 @@ export default function App() {
   const [talk, setTalk] = useState([]);
   useEffect(() => { getTalkTrack().then((t) => setTalk(t.talkTrack ?? [])).catch(() => {}); }, []);
   const [mode, setModeState] = useState(() => (read("conflab.mode", "mock") === "live" ? "live" : "mock"));
+  const [modeKnown, setModeKnown] = useState(false); // true once the server has answered; the modal shows nothing before that
   const [fontStep, setFontStep] = useState(() => { const f = read("conflab.font", "M"); return ["S", "M", "L"].includes(f) ? f : "M"; });
 
   // Rule 19: the toggle asks the server (server-side mode), then reloads the catalog so the mode follows.
@@ -46,6 +47,7 @@ export default function App() {
     setModeRequest(m === "real" ? "real" : "mock").then((v) => {
       const next = v?.mode === "live" ? "live" : "mock";
       setModeState(next);
+      setModeKnown(true);
       write("conflab.mode", next);
       getCatalog().then(setCatalog).catch(() => {});
     }).catch(() => {});
@@ -53,7 +55,7 @@ export default function App() {
   const togglePresent = useCallback(() => setPresent((p) => { write("conflab.present", p ? "0" : "1"); return !p; }), []);
 
   useEffect(() => { getCatalog().then(setCatalog).catch((e) => setLoadError(e.message)); }, []);
-  useEffect(() => { getInfo().then((i) => setModeState((m) => i?.mode === "live" ? "live" : i?.mode === "mock" ? "mock" : m)).catch(() => {}); }, []);
+  useEffect(() => { getInfo().then((i) => { setModeState((m) => i?.mode === "live" ? "live" : i?.mode === "mock" ? "mock" : m); if (i?.mode === "live" || i?.mode === "mock") setModeKnown(true); }).catch(() => {}); }, []);
   useEffect(() => { const on = () => setTab(tabFromHash()); window.addEventListener("hashchange", on); return () => window.removeEventListener("hashchange", on); }, []);
   useEffect(() => { if (theme === "auto") { try { localStorage.removeItem("conflab.theme"); } catch { /* not remembered */ } delete document.documentElement.dataset.theme; } else { try { localStorage.setItem("conflab.theme", theme); } catch { /* not remembered */ } document.documentElement.dataset.theme = theme; } }, [theme]);
   useEffect(() => { if (present) document.documentElement.dataset.present = "1"; else delete document.documentElement.dataset.present; }, [present]);
@@ -73,7 +75,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", on);
   }, [togglePresent]);
 
-  const modal = <ModeModal mode={mode === "live" ? "real" : "mock"} lines={MODE_LINES} storageKey="cas-mode" />;
+  const modal = <ModeModal mode={!modeKnown ? null : mode === "live" ? "real" : "mock"} lines={MODE_LINES} storageKey="cas-mode" />;
   const skip = <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>;
   if (loadError || !catalog) return (
     <>

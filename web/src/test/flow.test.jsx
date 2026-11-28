@@ -18,10 +18,14 @@ const navLink = (name) => within(screen.getByRole("navigation", { name: "Section
 const open = async (tab) => {
   render(<App />);
   await screen.findByRole("navigation", { name: "Sections" });
+  // The modal waits for the server's /api/info answer (mode={null} until then); give it a moment on loopback.
+  await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
   if (tab) { await userEvent.click(navLink(tab)); await waitFor(() => expect(navLink(tab)).toHaveAttribute("aria-current", "page")); }
 };
 const goLive = async () => { await userEvent.selectOptions(screen.getByTestId("mode-select"), "real"); await waitFor(() => expect(screen.getByTestId("mode-badge")).toHaveTextContent("Live")); };
 const modal = () => screen.getByTestId("mode-modal");
+// While the modal is open it owns the keyboard (Escape, Tab, every other key is stopped), so a test that presses keys closes it first.
+const dismiss = () => userEvent.click(screen.getByTestId("mode-modal-ok"));
 const status = (id) => within(screen.getByTestId(`check-${id}`)).getAllByText(/^(PASS|FAIL|WARN|NOT TESTED|INFO)$/)[0].textContent;
 
 describe("shell", () => {
@@ -96,8 +100,16 @@ describe("shell", () => {
     await waitFor(() => expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock"));
     expect(modal()).toHaveAttribute("data-mode", "mock");
   });
+  it("shows no modal while the mode is not known: when /api/info fails, neither MOCK nor REAL is claimed", async () => {
+    const real = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((u, init) => (String(u).endsWith("/api/info") ? Promise.reject(new Error("down")) : real(u, init)));
+    await open();
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    fetchSpy.mockRestore();
+  });
   it("presenter mode: P toggles, Esc leaves, the modal is not part of it, and modifier keys or typing in a field are ignored", async () => {
     await open();
+    await dismiss();
     const down = (init) => act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init })); });
     down({ key: "p", ctrlKey: true }); down({ key: "p", metaKey: true }); down({ key: "p", altKey: true });
     expect(document.documentElement.dataset.present).toBeUndefined();
@@ -398,6 +410,7 @@ describe("header Reset and draggable boxes", () => {
 
   it("the header Reset puts moved diagram boxes back and clears the simulation (not only the Diagram tab's own Reset)", async () => {
     await open("Diagram");
+    await dismiss();
     await waitFor(() => expect(document.querySelectorAll(".react-flow__node").length).toBe(6));
     const first = () => document.querySelector(".react-flow__node");
     const where = () => first().style.transform;

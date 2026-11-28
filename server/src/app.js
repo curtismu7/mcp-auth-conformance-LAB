@@ -15,7 +15,7 @@ import { runScenario } from './scenarios.js';
 import { DIAGRAM_NAMES, getDiagram } from './diagramData.js';
 import { shelfInfo } from './shelfLink.js';
 
-// One banner per mode. The page shows the one for the mode in the header, on every tab and in presenter mode.
+// One banner text per mode, kept in /api/catalog (a server test pins it). The page no longer renders it: its Real-or-mock modal lines live in web/src/App.jsx.
 export const BANNERS = Object.freeze({
   mock: 'Simulated (Mock mode). Targets are in-process mock MCP servers. No tenant, no real authorization server, no outbound network. Switch to Live to use the gated read-only probe.',
   live: 'Live mode. Only the Probe tab goes live: it can send read-only discovery requests to the one URL you type (loopback only unless the owner enabled external probing on the host). Scorecard, Stories, Clients and Diagram still use simulated in-process mock servers. No tenant, no credentials sent.',
