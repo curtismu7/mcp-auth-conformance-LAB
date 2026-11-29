@@ -70,7 +70,7 @@ Other variables: `VITE_PORT` (Vite dev server, default 4900, `npm run dev -w web
 
 ## Mock and live modes
 
-The header has a **Mock | Live** toggle on every page, and the modal (shown on load and again when the mode changes; Live reads as REAL) and the mode chip show the same mode. The choice is remembered in this browser. Mock is the default. In Mock mode the Probe tab says so and sends nothing. Live turns the Probe tab on; the other tabs stay simulated and show a note. The toggle is a page-level switch: the server's own gates (the confirmation text, loopback-only unless the host owner enabled external probing, the netguard) apply to every probe however it is sent. Presenter mode: press `P` (Esc leaves; keys with Ctrl, Cmd or Alt held, and typing in a field, are ignored).
+The header has a **Mock | Live** toggle on every page, and the modal (shown on load and again when the mode changes; Live reads as REAL) and the mode chip show the same mode. The choice is remembered in this browser. Mock is the default. In Mock mode the Probe tab says so and sends nothing. Live turns the Probe tab on; the other tabs stay simulated and show a note. The toggle sets the server's mode (`POST /api/mode`), and the server enforces it: `POST /api/probe` answers `409 mock_mode` in Mock before reading the body, resolving any name or opening any socket, however the request is sent. In Live the server's own gates (the confirmation text, loopback-only unless the host owner enabled external probing, the netguard) apply to every probe. Presenter mode: press `P` (Esc leaves; keys with Ctrl, Cmd or Alt held, and typing in a field, are ignored).
 
 ## Health, doctor and reset
 

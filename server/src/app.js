@@ -89,7 +89,9 @@ export async function createApp({ env = process.env, clock } = {}) {
     } catch (e) { next(e); }
   });
   // Gated, read-only. The ack text must be echoed back exactly; the URL is vetted before any socket is opened.
+  // Gated by mode first: in Mock it answers 409 before the body is read, any URL vetting, DNS lookup or netguard permit.
   app.post('/api/probe', async (req, res, next) => {
+    if (mode !== 'live') return res.status(409).json({ error: 'mock_mode', message: 'The probe only goes live in Live mode. Switch to Live to send read-only discovery requests.' });
     const { url, confirm, ack } = req.body || {};
     if (typeof url !== 'string' || url.length > 2048) return bad(res, 'url must be a string.');
     if (confirm !== true || ack !== PROBE_ACK) return res.status(412).json({ error: 'confirmation_required', message: 'Probe mode needs confirm: true and the exact acknowledgement text.', ack: PROBE_ACK });

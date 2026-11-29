@@ -1,6 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import dns from 'node:dns';
 import { startAppInRange } from './helpers.js';
 import { installNetguard } from '../src/netguard.js';
 import { startMockServer } from '../src/mock-http.js';
@@ -8,9 +9,10 @@ import { PROBE_ACK } from '../src/app.js';
 import { loadDiagram } from '../src/diagramData.js';
 import { SCENARIOS } from '../src/stories.js';
 
-let app; let guard;
-before(async () => { guard = installNetguard(); app = await startAppInRange(); });
-after(() => { app.stop(); guard.uninstall(); });
+let app; let guard; let liveApp;
+// app boots in Mock; liveApp boots in Live (CONFLAB_LAB_MODE=real): the probe route is gated by that server-side mode.
+before(async () => { guard = installNetguard(); app = await startAppInRange(); liveApp = await startAppInRange({ CONFLAB_LAB_MODE: 'real' }); });
+after(() => { app.stop(); liveApp.stop(); guard.uninstall(); });
 
 test('GET /api/health is demo-health/1 and small', async () => {
   const r = await app.get('/api/health');
@@ -95,13 +97,13 @@ test('writes: wrong Origin, no Origin, wrong content type and cross-site are ref
 test('probe gate: no confirmation, wrong acknowledgement, external and private targets are refused before any request', async () => {
   const url = 'http://127.0.0.1:4999/mcp';
   const before = guard.attempts.length;
-  assert.equal((await app.post('/api/probe', { url })).status, 412);
-  assert.equal((await app.post('/api/probe', { url, confirm: true })).status, 412);
-  assert.equal((await app.post('/api/probe', { url, confirm: true, ack: 'yes' })).status, 412);
-  assert.equal((await app.post('/api/probe', { url, confirm: 'true', ack: PROBE_ACK })).status, 412);
-  assert.equal((await app.post('/api/probe', { url: 5, confirm: true, ack: PROBE_ACK })).status, 400);
+  assert.equal((await liveApp.post('/api/probe', { url })).status, 412);
+  assert.equal((await liveApp.post('/api/probe', { url, confirm: true })).status, 412);
+  assert.equal((await liveApp.post('/api/probe', { url, confirm: true, ack: 'yes' })).status, 412);
+  assert.equal((await liveApp.post('/api/probe', { url, confirm: 'true', ack: PROBE_ACK })).status, 412);
+  assert.equal((await liveApp.post('/api/probe', { url: 5, confirm: true, ack: PROBE_ACK })).status, 400);
   for (const [u, reason] of [['https://mcp.example/mcp', 'external_probe_disabled'], ['http://10.0.0.5/', 'scheme_not_https'], ['https://169.254.169.254/', 'external_probe_disabled'], ['https://u:p@x.example/', 'credentials_in_url'], ['file:///etc/passwd', 'scheme_not_allowed']]) {
-    const r = await app.post('/api/probe', { url: u, confirm: true, ack: PROBE_ACK });
+    const r = await liveApp.post('/api/probe', { url: u, confirm: true, ack: PROBE_ACK });
     assert.equal(r.status, 422, u); assert.equal((await r.json()).reason, reason, u);
   }
   assert.equal(guard.attempts.length, before, 'nothing tried to leave loopback');
@@ -110,19 +112,56 @@ test('probe gate: no confirmation, wrong acknowledgement, external and private t
 test('probe end to end against a local mock, then reset', async () => {
   const srv = await startMockServer({ defects: ['cimd_unsupported'] });
   try {
-    const r = await app.post('/api/probe', { url: srv.mock.resource, confirm: true, ack: PROBE_ACK });
+    const r = await liveApp.post('/api/probe', { url: srv.mock.resource, confirm: true, ack: PROBE_ACK });
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.target.kind, 'probe');
     assert.deepEqual(j.checks.filter((c) => c.status === 'fail').map((c) => c.id), ['registration_cimd']);
     assert.ok(j.requestLog.every((x) => x.includes(`127.0.0.1:${srv.port}`)));
-    assert.equal((await (await app.get('/api/last')).json()).target.kind, 'probe');
-    assert.equal((await (await app.post('/api/reset', {})).json()).reset, 'ok');
-    assert.equal((await (await app.get('/api/last')).json()).empty, true);
+    assert.equal((await (await liveApp.get('/api/last')).json()).target.kind, 'probe');
+    assert.equal((await (await liveApp.post('/api/reset', {})).json()).reset, 'ok');
+    assert.equal((await (await liveApp.get('/api/last')).json()).empty, true);
   } finally { await srv.close(); }
 });
 
 test('unknown API paths 404 as JSON', async () => { const r = await app.get('/api/nope'); assert.equal(r.status, 404); assert.equal((await r.json()).error, 'not_found'); });
+
+test('probe is gated by the server mode: in Mock it answers 409 before any lookup, permit or request; Live still probes the loopback stub', async () => {
+  const hits = [];
+  const stub = http.createServer((q, r) => { hits.push(q.url); r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); });
+  await new Promise((r) => stub.listen(0, '127.0.0.1', r));
+  const stubUrl = `http://127.0.0.1:${stub.address().port}/mcp`;
+  // External probing on, so a Mock probe of this name WOULD reach defaultResolve -> permit() -> dns.promises.lookup. The spy sits above the real netguard.
+  const ext = await startAppInRange({ CONFLAB_PROBE_EXTERNAL: '1' });
+  const lookups = []; const realLookup = dns.promises.lookup;
+  dns.promises.lookup = (h, ...rest) => { lookups.push(String(h)); return realLookup.call(dns.promises, h, ...rest); };
+  const before = guard.attempts.length;
+  await app.post('/api/reset', {});
+  try {
+    for (const target of [stubUrl, 'https://probe-gate.example.invalid/mcp']) {
+      for (const a of [app, ext]) {
+        const r = await a.post('/api/probe', { url: target, confirm: true, ack: PROBE_ACK });
+        assert.equal(r.status, 409, target);
+        assert.equal((await r.json()).error, 'mock_mode');
+      }
+    }
+    assert.equal((await app.post('/api/probe', { url: 5 })).status, 409, 'the gate comes before the body checks');
+    assert.deepEqual(hits, [], 'the stub was never reached in Mock');
+    assert.deepEqual(lookups, [], 'no DNS lookup, so no netguard permit, in Mock');
+    assert.equal(guard.attempts.length, before, 'the real netguard recorded no attempt');
+    assert.equal((await (await app.get('/api/last')).json()).empty, true, 'no scan result was stored');
+    // Live: the same route works against the loopback stub.
+    const r = await liveApp.post('/api/probe', { url: stubUrl, confirm: true, ack: PROBE_ACK });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).target.kind, 'probe');
+    assert.ok(hits.length > 0, 'Live reached the stub');
+    // Switching the mode at runtime opens and closes the gate.
+    await ext.post('/api/mode', { source: 'real' });
+    assert.notEqual((await ext.post('/api/probe', { url: stubUrl, confirm: true, ack: PROBE_ACK })).status, 409);
+    await ext.post('/api/mode', { source: 'mock' });
+    assert.equal((await ext.post('/api/probe', { url: stubUrl, confirm: true, ack: PROBE_ACK })).status, 409);
+  } finally { dns.promises.lookup = realLookup; ext.stop(); stub.close(); }
+});
 
 test('rule 19: GET /api/info has the toggle shape, POST /api/mode switches both directions, and the refused body is a clear 400', async () => {
   const info = await (await app.get('/api/info')).json();
@@ -143,7 +182,7 @@ test('rule 19: GET /api/info has the toggle shape, POST /api/mode switches both 
 
 test('a probe URL over 2048 characters is refused as bad input before the gate', async () => {
   const long = `https://x.example/${'a'.repeat(2100)}`;
-  assert.equal((await app.post('/api/probe', { url: long, confirm: true, ack: PROBE_ACK })).status, 400);
+  assert.equal((await liveApp.post('/api/probe', { url: long, confirm: true, ack: PROBE_ACK })).status, 400);
 });
 
 test('a second probe while one is running gets 429 probe_busy', async () => {
@@ -151,9 +190,9 @@ test('a second probe while one is running gets 429 probe_busy', async () => {
   await new Promise((r) => slow.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${slow.address().port}/mcp`;
   try {
-    const first = app.post('/api/probe', { url, confirm: true, ack: PROBE_ACK });
+    const first = liveApp.post('/api/probe', { url, confirm: true, ack: PROBE_ACK });
     await new Promise((r) => setTimeout(r, 50));
-    const second = await app.post('/api/probe', { url, confirm: true, ack: PROBE_ACK });
+    const second = await liveApp.post('/api/probe', { url, confirm: true, ack: PROBE_ACK });
     assert.equal(second.status, 429);
     assert.equal((await second.json()).error, 'probe_busy');
     await first;
