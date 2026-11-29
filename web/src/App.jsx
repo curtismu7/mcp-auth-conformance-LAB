@@ -21,7 +21,7 @@ export const TABS = [["scorecard", "Scorecard"], ["stories", "Stories"], ["probe
 // The Real-or-mock modal's lines (shared/mode-modal). Live is this lab's word for Real, and only the Probe tab goes live; the modal waits until the server has said which mode it is in.
 const MODE_LINES = {
   mock: "Simulated (Mock mode). Targets are in-process mock MCP servers: no tenant, no real authorization server, no outbound network.",
-  real: "Live mode. Only the Probe tab goes live: it sends read-only discovery requests, with no credentials, to the one URL you type (loopback only unless the host enabled external probing). The other tabs still use simulated in-process mock servers.",
+  real: "Live mode. Only the Probe tab goes live: it sends read-only discovery requests, with no credentials, to the one URL you type (loopback only unless the host enabled external probing). Other tabs stay simulated.",
 };
 const LIVE_NOTE = "Live mode applies to the Probe tab. This tab still uses simulated in-process mock servers.";
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };

@@ -70,7 +70,7 @@ describe("shell", () => {
     await waitFor(() => expect(modal()).toHaveAttribute("data-mode", "real"));
     expect(modal()).toHaveTextContent("REAL");
     expect(modal()).toHaveTextContent("Live mode. Only the Probe tab goes live");
-    expect(modal()).toHaveTextContent("still use simulated in-process mock servers");
+    expect(modal()).toHaveTextContent("Other tabs stay simulated");
     await userEvent.click(screen.getByTestId("mode-modal-ok"));
     expect(localStorage.getItem("conflab.mode")).toBe("live");
     for (const t of ["Scorecard", "Stories", "Clients", "Diagram", "Raw"]) {
