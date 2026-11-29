@@ -5,6 +5,8 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import { getCatalog, getDiagram, getInfo, resetServer, setMode as setModeRequest, getTalkTrack } from "./lib/api.js";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
+import HelpDialog from "./help-dialog/HelpDialog.jsx";
+import { HELP_SECTIONS } from "./helpContent";
 
 const LAB_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
 import { boxesFromDiagram } from "./lib/diagram.js";
@@ -30,6 +32,7 @@ export default function App() {
   const [tab, setTab] = useState(tabFromHash);
   const [theme, setTheme] = useState(() => (["light", "dark"].includes(read("conflab.theme", "")) ? read("conflab.theme", "") : "auto"));
   const [present, setPresent] = useState(() => read("conflab.present", "0") === "1");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [talkOpen, setTalkOpen] = useState(false);
   const [talk, setTalk] = useState([]);
   useEffect(() => { getTalkTrack().then((t) => setTalk(t.talkTrack ?? [])).catch(() => {}); }, []);
@@ -81,10 +84,10 @@ export default function App() {
       </main>
     </>
   );
-  return <>{skip}<Shell catalog={catalog} tab={tab} theme={theme} setTheme={setTheme} present={present} togglePresent={togglePresent} mode={mode} setMode={setMode} fontStep={fontStep} setFontStep={setFontStep} banner={banner} talkOpen={talkOpen} setTalkOpen={setTalkOpen} talk={talk} /></>;
+  return <>{skip}<Shell catalog={catalog} tab={tab} theme={theme} setTheme={setTheme} present={present} togglePresent={togglePresent} mode={mode} setMode={setMode} fontStep={fontStep} setFontStep={setFontStep} banner={banner} talkOpen={talkOpen} setTalkOpen={setTalkOpen} talk={talk} helpOpen={helpOpen} setHelpOpen={setHelpOpen} /></>;
 }
 
-function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, setMode, fontStep, setFontStep, banner, talkOpen, setTalkOpen, talk }) {
+function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, setMode, fontStep, setFontStep, banner, talkOpen, setTalkOpen, talk, helpOpen, setHelpOpen }) {
   const [vertical, setVertical] = useState(catalog.defaultVertical || catalog.verticals[0].id);
   const [card, setCard] = useState(null);
   const [scenarioId, setScenarioId] = useState(catalog.scenarios[0].id);
@@ -142,7 +145,7 @@ function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, se
           fontSize={{ value: fontStep, onChange: setFontStep }}
           present={{ active: present, onToggle: togglePresent, label: "Present (P)" }}
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
-          help={{ href: "https://github.com/curtismu7/mcp-auth-conformance-LAB#readme" }}
+          help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={LAB_VERSION}
           onReset={resetAll}
         >
@@ -160,6 +163,7 @@ function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, se
         </div>
       </main>
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talk} />
+      <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/mcp-auth-conformance-LAB#readme" />
 
     </>
   );
