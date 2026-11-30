@@ -30,7 +30,7 @@ export async function createApp({ env = process.env, clock } = {}) {
   const allowExternal = env.CONFLAB_PROBE_EXTERNAL === '1';
   let last = null; let probing = false;
   // Rule 19: the mode is server-side and runtime-switchable (POST /api/mode). Live is always available here:
-  // the probe is loopback-only by default and needs no live tenant, so there is no 409 path.
+  // the probe is loopback-only by default and needs no live tenant. so switching to Live is never refused, but POST /api/probe answers 409 mock_mode while the mode is Mock.
   // Rule 26 (owner, 2026-11-17): sticky boot. CONFLAB_LAB_MODE=real starts in Live, so a rebuild cannot
   // silently drop the lab back to Mock; anything else boots Mock.
   let mode = String(env.CONFLAB_LAB_MODE || '').trim().toLowerCase() === 'real' ? 'live' : 'mock';
