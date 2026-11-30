@@ -5,6 +5,7 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import { getCatalog, getDiagram, getInfo, resetServer, setMode as setModeRequest, getTalkTrack } from "./lib/api.js";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import { HELP_SECTIONS } from "./helpContent";
 
@@ -19,8 +20,11 @@ import DiagramTab from "./tabs/DiagramTab.jsx";
 import RawTab from "./tabs/RawTab.jsx";
 
 export const TABS = [["scorecard", "Scorecard"], ["stories", "Stories"], ["probe", "Probe"], ["clients", "Clients"], ["diagram", "Diagram"], ["raw", "Raw"]];
-// Shown until the server's per-mode banner arrives; it never claims one mode before it knows.
-export const BANNER_UNKNOWN = "Simulated unless the header says Live. Targets are in-process mock MCP servers: no tenant, no outbound network. Loading the lab...";
+// The Real-or-mock modal's lines (shared/mode-modal). Live is this lab's word for Real, and only the Probe tab goes live; the modal waits until the server has said which mode it is in.
+const MODE_LINES = {
+  mock: "Simulated (Mock mode). Targets are in-process mock MCP servers: no tenant, no real authorization server, no outbound network.",
+  real: "Live mode. Only the Probe tab goes live: it sends read-only discovery requests, with no credentials, to the one URL you type (loopback only unless the host enabled external probing). Other tabs stay simulated.",
+};
 const LIVE_NOTE = "Live mode applies to the Probe tab. This tab still uses simulated in-process mock servers.";
 const read = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } };
@@ -37,14 +41,15 @@ export default function App() {
   const [talk, setTalk] = useState([]);
   useEffect(() => { getTalkTrack().then((t) => setTalk(t.talkTrack ?? [])).catch(() => {}); }, []);
   const [mode, setModeState] = useState(() => (read("conflab.mode", "mock") === "live" ? "live" : "mock"));
+  const [modeKnown, setModeKnown] = useState(false); // true once the server has answered; the modal shows nothing before that
   const [fontStep, setFontStep] = useState(() => { const f = read("conflab.font", "M"); return ["S", "M", "L"].includes(f) ? f : "M"; });
 
-  // Rule 19: the toggle asks the server (server-side mode), then reloads the catalog so the banner follows.
-  // Rule 19: the toggle asks the server (server-side mode), then reloads the catalog so the banner follows.
+  // Rule 19: the toggle asks the server (server-side mode), then reloads the catalog so the mode follows.
   const setMode = useCallback((m) => {
     setModeRequest(m === "real" ? "real" : "mock").then((v) => {
       const next = v?.mode === "live" ? "live" : "mock";
       setModeState(next);
+      setModeKnown(true);
       write("conflab.mode", next);
       getCatalog().then(setCatalog).catch(() => {});
     }).catch(() => {});
@@ -52,7 +57,7 @@ export default function App() {
   const togglePresent = useCallback(() => setPresent((p) => { write("conflab.present", p ? "0" : "1"); return !p; }), []);
 
   useEffect(() => { getCatalog().then(setCatalog).catch((e) => setLoadError(e.message)); }, []);
-  useEffect(() => { getInfo().then((i) => setModeState((m) => i?.mode === "live" ? "live" : i?.mode === "mock" ? "mock" : m)).catch(() => {}); }, []);
+  useEffect(() => { getInfo().then((i) => { setModeState((m) => i?.mode === "live" ? "live" : i?.mode === "mock" ? "mock" : m); if (i?.mode === "live" || i?.mode === "mock") setModeKnown(true); }).catch(() => {}); }, []);
   useEffect(() => { const on = () => setTab(tabFromHash()); window.addEventListener("hashchange", on); return () => window.removeEventListener("hashchange", on); }, []);
   useEffect(() => { if (theme === "auto") { try { localStorage.removeItem("conflab.theme"); } catch { /* not remembered */ } delete document.documentElement.dataset.theme; } else { try { localStorage.setItem("conflab.theme", theme); } catch { /* not remembered */ } document.documentElement.dataset.theme = theme; } }, [theme]);
   useEffect(() => { if (present) document.documentElement.dataset.present = "1"; else delete document.documentElement.dataset.present; }, [present]);
@@ -72,22 +77,21 @@ export default function App() {
     return () => window.removeEventListener("keydown", on);
   }, [togglePresent]);
 
-  // The banner is the first child of <main> (below the shell bar), outside every tab and outside [data-admin-only], so presenter mode never hides it.
-  const banner = catalog?.banner?.[mode] || BANNER_UNKNOWN;
+  const modal = <ModeModal mode={!modeKnown ? null : mode === "live" ? "real" : "mock"} lines={MODE_LINES} storageKey="cas-mode" />;
   const skip = <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>;
   if (loadError || !catalog) return (
     <>
       {skip}
       <main className="page" id="main" tabIndex={-1}>
-        <div className="banner" role="note" data-state={mode} data-testid="banner">{banner}</div>
         {loadError ? <p className="alert" role="alert">Could not reach the lab server: {loadError}</p> : <p className="muted" role="status">Loading the lab...</p>}
       </main>
+      {modal}
     </>
   );
-  return <>{skip}<Shell catalog={catalog} tab={tab} theme={theme} setTheme={setTheme} present={present} togglePresent={togglePresent} mode={mode} setMode={setMode} fontStep={fontStep} setFontStep={setFontStep} banner={banner} talkOpen={talkOpen} setTalkOpen={setTalkOpen} talk={talk} helpOpen={helpOpen} setHelpOpen={setHelpOpen} /></>;
+  return <>{skip}{modal}<Shell catalog={catalog} tab={tab} theme={theme} setTheme={setTheme} present={present} togglePresent={togglePresent} mode={mode} setMode={setMode} fontStep={fontStep} setFontStep={setFontStep} talkOpen={talkOpen} setTalkOpen={setTalkOpen} talk={talk} helpOpen={helpOpen} setHelpOpen={setHelpOpen} /></>;
 }
 
-function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, setMode, fontStep, setFontStep, banner, talkOpen, setTalkOpen, talk, helpOpen, setHelpOpen }) {
+function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, setMode, fontStep, setFontStep, talkOpen, setTalkOpen, talk, helpOpen, setHelpOpen }) {
   const [vertical, setVertical] = useState(catalog.defaultVertical || catalog.verticals[0].id);
   const [card, setCard] = useState(null);
   const [scenarioId, setScenarioId] = useState(catalog.scenarios[0].id);
@@ -154,7 +158,6 @@ function Shell({ catalog, tab, theme, setTheme, present, togglePresent, mode, se
         </TopMenu>
       </header>
       <main className="page" id="main" tabIndex={-1}>
-        <div className="banner" role="note" data-state={mode} data-testid="banner">{banner}</div>
         <p className="muted reset-note" role="status" data-testid="reset-note">{resetNote}</p>
         <div id={`panel-${tab}`}>
           <p className="lede" data-admin-only>{fill("Score {{server}} for {{org}} against the MCP authorization expectations, with the evidence, the severity, a fix and the spec behind every check. Switch the persona to change the cast.", cast)}</p>

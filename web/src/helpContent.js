@@ -17,7 +17,7 @@ export const HELP_SECTIONS = [
     body: [
       "Tabs across the header: Scorecard, Stories, Probe, Clients, Diagram, Raw. Scorecard is the default view of the 17 checks. Stories pick a vertical pack (banking, travel, retail) and fill the cast. Probe is the only tab that can go live.",
       "The top menu has the Mock | Live mode toggle, a vertical picker, theme and font-size controls, Present (P) for presenter mode (Esc leaves), a Talk track button that opens the talk-track dialog, Help, the version, and Reset.",
-      "The banner at the top of every tab states the current mode; in Live mode the non-Probe tabs show a note that they still use the simulated mock servers."
+      "The page opens on a MOCK or REAL modal that says which mode you are in (it shows again when you switch), and the mode chip in the header always shows it; in Live mode the non-Probe tabs show a note that they still use the simulated mock servers."
     ]
   },
   {

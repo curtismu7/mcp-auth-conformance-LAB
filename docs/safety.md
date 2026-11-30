@@ -10,11 +10,12 @@
 | Tenant | None | None |
 | What a green score means | The lab's rules behave as written | The target's discovery documents and 401 challenge look right; checks that need a token or would register a client were not run |
 
-Every tab, presenter mode included, shows a banner saying which of these applies. The header has a Mock | Live toggle on every page: Mock (default) is everything in the left column; Live turns on only the Probe tab (the right column), and the banner says so. The toggle is a page-level switch; the gates below apply to every probe however it is sent.
+The page opens on a MOCK or REAL modal saying which of these applies (Live reads as REAL), and shows it again when the mode changes. The header has a Mock | Live toggle on every page: Mock (default) is everything in the left column; Live turns on only the Probe tab (the right column), and the Live modal says so. The toggle sets the server's mode, and the server enforces it: in Mock `POST /api/probe` answers `409 mock_mode` before any lookup, netguard permit or request; in Live the gates below apply to every probe however it is sent.
 
 ## Live probe (read-only, gated)
 
-- **Gate.** `POST /api/probe` needs `confirm: true` and the exact acknowledgement text from `GET /api/catalog`, otherwise 412.
+- **Mode.** `POST /api/probe` is refused with 409 `mock_mode` unless the server is in Live mode (checked first, before the body is read).
+- **Gate.** In Live, `POST /api/probe` needs `confirm: true` and the exact acknowledgement text from `GET /api/catalog`, otherwise 412.
 - **One origin.** The scheme, host and port of the typed URL are locked. Any request to another origin, including a redirect, is refused (`cross_origin`, `cross_origin_redirect`). The engine does not follow an authorization server on another origin; it reports those checks as not tested.
 - **https only.** `http` is accepted only for a loopback host the user typed.
 - **External targets are off by default.** Without `CONFLAB_PROBE_EXTERNAL=1` (exactly `1`; the host's environment or the one optional key in the shared `~/Development/.env`) only loopback targets are accepted. The Docker image and compose file never set it.

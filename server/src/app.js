@@ -15,7 +15,7 @@ import { runScenario } from './scenarios.js';
 import { DIAGRAM_NAMES, getDiagram } from './diagramData.js';
 import { shelfInfo } from './shelfLink.js';
 
-// One banner per mode. The page shows the one for the mode in the header, on every tab and in presenter mode.
+// One banner text per mode, kept in /api/catalog (a server test pins it). The page no longer renders it: its Real-or-mock modal lines live in web/src/App.jsx.
 export const BANNERS = Object.freeze({
   mock: 'Simulated (Mock mode). Targets are in-process mock MCP servers. No tenant, no real authorization server, no outbound network. Switch to Live to use the gated read-only probe.',
   live: 'Live mode. Only the Probe tab goes live: it can send read-only discovery requests to the one URL you type (loopback only unless the owner enabled external probing on the host). Scorecard, Stories, Clients and Diagram still use simulated in-process mock servers. No tenant, no credentials sent.',
@@ -30,7 +30,7 @@ export async function createApp({ env = process.env, clock } = {}) {
   const allowExternal = env.CONFLAB_PROBE_EXTERNAL === '1';
   let last = null; let probing = false;
   // Rule 19: the mode is server-side and runtime-switchable (POST /api/mode). Live is always available here:
-  // the probe is loopback-only by default and needs no live tenant, so there is no 409 path.
+  // the probe is loopback-only by default and needs no live tenant, so switching to Live is never refused, but POST /api/probe answers 409 mock_mode while the mode is Mock.
   // Rule 26 (owner, 2026-11-17): sticky boot. CONFLAB_LAB_MODE=real starts in Live, so a rebuild cannot
   // silently drop the lab back to Mock; anything else boots Mock.
   let mode = String(env.CONFLAB_LAB_MODE || '').trim().toLowerCase() === 'real' ? 'live' : 'mock';
@@ -89,7 +89,9 @@ export async function createApp({ env = process.env, clock } = {}) {
     } catch (e) { next(e); }
   });
   // Gated, read-only. The ack text must be echoed back exactly; the URL is vetted before any socket is opened.
+  // Gated by mode first: in Mock it answers 409 before the body is read, any URL vetting, DNS lookup or netguard permit.
   app.post('/api/probe', async (req, res, next) => {
+    if (mode !== 'live') return res.status(409).json({ error: 'mock_mode', message: 'The probe only goes live in Live mode. Switch to Live to send read-only discovery requests.' });
     const { url, confirm, ack } = req.body || {};
     if (typeof url !== 'string' || url.length > 2048) return bad(res, 'url must be a string.');
     if (confirm !== true || ack !== PROBE_ACK) return res.status(412).json({ error: 'confirmation_required', message: 'Probe mode needs confirm: true and the exact acknowledgement text.', ack: PROBE_ACK });
