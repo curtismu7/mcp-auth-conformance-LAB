@@ -6,6 +6,7 @@ import App from "../App.jsx";
 import { setJsonView } from "../components/JsonPane.jsx";
 import { startLive } from "./liveServer.js";
 import { startMockServer } from "../../../server/src/mock-http.js";
+import { AIRLINE, findRetiredNames } from "../../../server/src/brand/airlineBrand.js";
 
 let live;
 beforeAll(async () => { live = await startLive(); });
@@ -161,11 +162,12 @@ describe("shell", () => {
   it("persona picker changes the cast in the story text", async () => {
     await open("Stories");
     expect(screen.getByLabelText("Vertical")).toHaveValue("airlines");
-    expect(screen.getByTestId("story")).toHaveTextContent("AirGuard bookings MCP server");
+    expect(screen.getByTestId("story")).toHaveTextContent(`${AIRLINE.shortName} bookings MCP server`);
+    expect(findRetiredNames(screen.getByTestId("story").textContent)).toEqual([]);
     for (const old of ["Harbor", "Skyline", "Fieldstone", "Meridian"]) expect(screen.getByTestId("story")).not.toHaveTextContent(old);
     await userEvent.selectOptions(screen.getByLabelText("Vertical"), "banking");
     await waitFor(() => expect(screen.getByTestId("story")).toHaveTextContent("Harbor"));
-    expect(screen.getByTestId("story")).not.toHaveTextContent("AirGuard");
+    expect(screen.getByTestId("story")).not.toHaveTextContent(AIRLINE.name);
     expect(screen.getByTestId("story")).not.toHaveTextContent("{{");
   });
   it("skip link, one main landmark and the open section's panel inside it", async () => {

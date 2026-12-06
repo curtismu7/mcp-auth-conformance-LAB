@@ -45,6 +45,7 @@ test('stories: all three verticals (airlines, banking, retail) share a cast shap
 
 test('no real-looking hosts or secrets in data and source (only reserved names and cited documentation sites)', () => {
   for (const dir of ['../data/', '../src/']) for (const f of fs.readdirSync(new URL(dir, import.meta.url))) {
+    if (dir === '../src/' && !f.endsWith('.js')) continue; // brand/ is the copied shared package, not an application module.
     const s = fs.readFileSync(new URL(dir + f, import.meta.url), 'utf8');
     assert.ok(!/auth\.pingone\.|pingidentity\.com|BEGIN (RSA |EC )?PRIVATE KEY|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\./.test(s), f);
     const hosts = scanHosts(s, [...STORY_HOST_ALLOW, 'json-schema.org']).filter((h) => !/^(0\.0\.0\.0|\d+\.\d+\.\d+\.\d+)$/.test(h) && !h.includes('${'));
