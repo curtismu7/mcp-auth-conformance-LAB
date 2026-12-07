@@ -1,4 +1,4 @@
-// AirGuard Airlines (a fictional airline) is the default story. The conformance rules are domain-free; only the cast changes.
+// The shared fictional airline is the default story. The conformance rules are domain-free; only the cast changes.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startAppInRange } from './helpers.js';
@@ -7,6 +7,7 @@ import { createMock, getVertical, VERTICALS } from '../src/mock.js';
 import { SCENARIOS, renderScenario, getVertical as getStoryVertical } from '../src/stories.js';
 import { scanMock, runScenario } from '../src/scenarios.js';
 import { startMockServer } from '../src/mock-http.js';
+import { AIRLINE, findRetiredNames } from '../src/brand/airlineBrand.js';
 
 let app; let guard;
 before(async () => { guard = installNetguard(); app = await startAppInRange(); });
@@ -14,12 +15,12 @@ after(() => { app.stop(); guard.uninstall(); });
 
 // Brands of the other packs and of earlier airline names. None may appear in an airline run.
 const RETIRED = ['Meridian', 'Skyline', 'Harbor', 'Fieldstone', 'Northwind', 'Fabrikam', 'Contoso', 'Vellum', 'Tessera', 'Larkspur', 'Concierge Assistant', 'Travel Assistant'];
-const leaks = (text) => RETIRED.filter((w) => text.includes(w));
+const leaks = (text) => [...RETIRED.filter((w) => text.includes(w)), ...findRetiredNames(text)];
 
-test('the first pack and the default is airlines (AirGuard Airlines); banking and retail stay as packs', () => {
+test('the first pack and the default is airlines (the shared airline); banking and retail stay as packs', () => {
   assert.deepEqual(VERTICALS.map((v) => v.id), ['airlines', 'banking', 'retail']);
-  assert.equal(getVertical('airlines').cast.org, 'AirGuard Airlines');
-  assert.equal(createMock().cast.org, 'AirGuard Airlines');
+  assert.equal(getVertical('airlines').cast.org, AIRLINE.name);
+  assert.equal(createMock().cast.org, AIRLINE.name);
   assert.equal(getVertical('banking').cast.org, 'Harbor Credit');
   assert.equal(getVertical('retail').cast.org, 'Fieldstone Goods');
 });
@@ -27,15 +28,15 @@ test('the first pack and the default is airlines (AirGuard Airlines); banking an
 test('the catalog names the default and a request with no vertical runs the airline story', async () => {
   const cat = await (await app.get('/api/catalog')).json();
   assert.equal(cat.defaultVertical, 'airlines');
-  assert.equal(cat.verticals[0].cast.org, 'AirGuard Airlines');
+  assert.equal(cat.verticals[0].cast.org, AIRLINE.name);
   const s = await (await app.get('/api/scenarios/S02')).json();
-  assert.match(s.title, /^AirGuard Airlines:/);
+  assert.ok(s.title.startsWith(`${AIRLINE.name}:`), s.title);
   const run = await (await app.post('/api/scenario', { id: 'S15' })).json();
   assert.equal(run.vertical, 'airlines'); assert.equal(run.pass, true, run.problems);
 });
 
 test('unhappy path: an unknown vertical falls back to the airline mock; the API still refuses it with 400', async () => {
-  assert.equal(createMock({ vertical: 'zzz' }).cast.org, 'AirGuard Airlines');
+  assert.equal(createMock({ vertical: 'zzz' }).cast.org, AIRLINE.name);
   assert.equal((await app.post('/api/scan', { defects: [], vertical: 'zzz' })).status, 400);
   assert.equal((await app.post('/api/scenario', { id: 'S01', vertical: 'zzz' })).status, 400);
 });
@@ -72,7 +73,7 @@ test('retired names: no old brand anywhere in the airline run (pack, stories, sc
 });
 
 test('the three packs each still run every scenario and keep their own brand', async () => {
-  for (const [id, org] of [['airlines', 'AirGuard Airlines'], ['banking', 'Harbor Credit'], ['retail', 'Fieldstone Goods']]) {
+  for (const [id, org] of [['airlines', AIRLINE.name], ['banking', 'Harbor Credit'], ['retail', 'Fieldstone Goods']]) {
     assert.equal(renderScenario(SCENARIOS.find((s) => s.id === 'S02'), getVertical(id)).title.startsWith(org), true, id);
     const r = await runScenario('S15', id); assert.equal(r.pass, true, `${id}: ${r.problems}`);
   }

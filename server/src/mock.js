@@ -3,10 +3,11 @@
 // The same handler is mounted on a loopback HTTP listener by mock-http.js so probe mode can be demonstrated against a local mock.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { loadVerticals } from './verticals.js';
 
 const load = (n) => JSON.parse(fs.readFileSync(new URL(`../data/${n}`, import.meta.url), 'utf8'));
 export const DEFECTS = load('defects.json');
-export const VERTICALS = load('verticals.json');
+export const VERTICALS = loadVerticals();
 export const DEFECT_IDS = DEFECTS.map((d) => d.id);
 export const DEFAULT_VERTICAL = 'airlines';
 export const getVertical = (id) => VERTICALS.find((v) => v.id === id || (v.aliases || []).includes(id));
